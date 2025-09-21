@@ -1,0 +1,44 @@
+pipelines:
+  custom:
+    trufflehog-scan-selected:
+      - step:
+          name: Scan Selected Repos with TruffleHog
+          size: 2x
+          image: debian:bullseye
+          script:
+
+            # --- 1. Install Dependencies ---
+            - echo "Installing dependencies..."
+            - apt-get update && apt-get install -y git curl jq openssh-client wget
+            
+            # Install TruffleHog v3 (Go version)
+            - wget https://github.com/trufflesecurity/trufflehog/releases/download/v3.89.2/trufflehog_3.89.2_linux_amd64.tar.gz
+            - tar -xzf trufflehog_3.89.2_linux_amd64.tar.gz
+            - chmod +x trufflehog
+            - mv trufflehog /usr/local/bin/
+
+            # --- 2. Configure SSH for Git operations ---
+            - echo "Setting up SSH for Git..."
+            - mkdir -p ~/.ssh
+            - echo "Host bitbucket.org" >> ~/.ssh/config
+            - echo "  HostName bitbucket.org" >> ~/.ssh/config
+            - echo "  User git" >> ~/.ssh/config
+            - echo "  IdentityFile ~/.ssh/id_rsa" >> ~/.ssh/config
+            - echo "  StrictHostKeyChecking no" >> ~/.ssh/config
+            - chmod 600 ~/.ssh/config
+            
+            # The SSH key should be added to your repository settings
+            # and will be automatically available as ~/.ssh/id_rsa
+            
+            # --- 3. Test SSH connection ---
+            - ssh -T git@bitbucket.org || echo "SSH connection test completed"
+
+            # --- 4. Run Scripts ---
+            - echo "Making scripts executable..."
+            - chmod +x scan_repos.sh notify_teams.sh
+            - echo "Running scan script..."
+            - ./scan_repos.sh
+            - echo "Running notification script..."
+            - ./notify_teams.sh
+          artifacts:
+            - reports/**
